@@ -1,0 +1,50 @@
+{
+  "rules": {
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "spectate": {
+      "$worldId": {
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid)"
+        },
+        "snapshot": {
+          ".read": "auth != null && (root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid || root.child('spectate').child($worldId).child('meta/permission').val() === 'invite' || root.child('spectate').child($worldId).child('allowedViewers').child(auth.uid).val() === true)",
+          ".write": "auth != null && root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid"
+        },
+        "allowedViewers": {
+          "$viewerUid": {
+            ".read": "auth != null && (auth.uid === $viewerUid || root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid)",
+            ".write": "auth != null && root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid"
+          }
+        },
+        "requests": {
+          "$requesterUid": {
+            ".read": "auth != null && (auth.uid === $requesterUid || root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid)",
+            ".write": "auth != null && (auth.uid === $requesterUid || root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid)"
+          }
+        }
+      }
+    },
+    "shared_realms": {
+      "$worldId": {
+        "actors": {
+          ".read": "auth != null && (root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid || root.child('spectate').child($worldId).child('allowedViewers').child(auth.uid).val() === true)",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid || root.child('spectate').child($worldId).child('allowedViewers').child(auth.uid).val() === true)"
+          }
+        },
+        "gifts": {
+          ".read": "auth != null && root.child('spectate').child($worldId).child('meta/ownerUid').val() === auth.uid",
+          "$giftId": {
+            ".write": "auth != null && root.child('spectate').child($worldId).child('allowedViewers').child(auth.uid).val() === true && !data.exists()"
+          }
+        }
+      }
+    }
+  }
+}

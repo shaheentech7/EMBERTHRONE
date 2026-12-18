@@ -1,0 +1,400 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public player identity, privacy preferences, active rank badge, and favorite ruler summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_ \\-]+$" },
+        "usernameLower": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-z0-9_\\-]+$" },
+        "bio": { "type": "string", "maxLength": 240 },
+        "avatarId": { "type": "string", "maxLength": 64 },
+        "rankTitle": { "type": "string", "enum": ["Peasant", "Squire", "Knight", "Baron", "Count", "Duke", "Archduke", "King", "Emperor"] },
+        "rankPoints": { "type": "number" },
+        "empireLevel": { "type": "number" },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "groupTag": { "type": "string", "maxLength": 6 },
+        "ageGroup": { "type": "string", "enum": ["under13", "13_17", "18_plus"] },
+        "profileVisibility": { "type": "string", "enum": ["public", "friends", "private"] },
+        "friendRequestsMode": { "type": "string", "enum": ["everyone", "none"] },
+        "spectateDefault": { "type": "string", "enum": ["private", "friends", "group", "invite"] },
+        "hideOnlineStatus": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "favoriteCharacterName": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "usernameLower", "ageGroup", "profileVisibility", "friendRequestsMode", "spectateDefault", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Private user account preferences, wishlist, active boosts, and moderation state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ageGroup": { "type": "string", "enum": ["under13", "13_17", "18_plus"] },
+        "equippedCharacterId": { "type": "string", "maxLength": 128 },
+        "activeWorldId": { "type": "string", "maxLength": 128 },
+        "mutedUntil": { "type": "number" },
+        "bannedUntil": { "type": "number" },
+        "banReason": { "type": "string", "maxLength": 240 },
+        "warningCount": { "type": "number" },
+        "recoveryCodeHash": { "type": "string", "maxLength": 128 },
+        "optionalRecoveryEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "ageGroup", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique username reservation mapped to owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "UserWorldSave": {
+      "title": "UserWorldSave",
+      "description": "Cloud world slot metadata and serialized state backup owned by a user.",
+      "type": "object",
+      "properties": {
+        "worldId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "description": { "type": "string", "maxLength": 240 },
+        "seed": { "type": "string", "maxLength": 40 },
+        "empireLevel": { "type": "number" },
+        "playTimeSeconds": { "type": "number" },
+        "isCreative": { "type": "boolean" },
+        "permission": { "type": "string", "enum": ["private", "friends", "group", "invite"] },
+        "gameMode": { "type": "string", "enum": ["campaign", "sandbox", "survival", "shared_realm"] },
+        "terrainStyle": { "type": "string", "maxLength": 32 },
+        "thumbnail": { "type": "string", "maxLength": 120000 },
+        "stateData": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["worldId", "ownerUid", "name", "empireLevel", "playTimeSeconds", "isCreative", "permission", "stateData", "createdAt", "updatedAt"]
+    },
+    "UserWorldBackup": {
+      "title": "UserWorldBackup",
+      "description": "Rolling snapshot backup (up to last 5 per world) stored for instant restore.",
+      "type": "object",
+      "properties": {
+        "backupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "worldId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "empireLevel": { "type": "number" },
+        "playTimeSeconds": { "type": "number" },
+        "savedAtMs": { "type": "number" },
+        "stateData": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["backupId", "worldId", "ownerUid", "name", "empireLevel", "playTimeSeconds", "savedAtMs", "stateData", "createdAt"]
+    },
+    "UserCharacter": {
+      "title": "UserCharacter",
+      "description": "Saved custom ruler character configuration.",
+      "type": "object",
+      "properties": {
+        "characterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "config": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["characterId", "ownerUid", "name", "config", "createdAt", "updatedAt"]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Authoritative RBAC role record writable only by Owner/Admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["Owner", "Admin", "Moderator", "Creative", "Player"] },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "grantedByUid", "updatedAt"]
+    },
+    "PlayerWallet": {
+      "title": "PlayerWallet",
+      "description": "Server-validated virtual currencies, rank points, and owned cosmetics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "goldCrowns": { "type": "number" },
+        "emberGems": { "type": "number" },
+        "rankPoints": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "goldCrowns", "emberGems", "rankPoints", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Server-validated seasonal leaderboard record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "season": { "type": "number" },
+        "rankPoints": { "type": "number" },
+        "empireLevel": { "type": "number" },
+        "conquests": { "type": "number" },
+        "fastestConquestSec": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "season", "rankPoints", "isPublic", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending or resolved friend request between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromName", "status", "createdAt", "updatedAt"]
+    },
+    "FriendEdge": {
+      "title": "FriendEdge",
+      "description": "Accepted friend link under a player's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "friendName", "createdAt"]
+    },
+    "BlockedPlayer": {
+      "title": "BlockedPlayer",
+      "description": "Blocked UID list item under a player's blocked subcollection.",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUid", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Chat message in global, friend DM, or group channel with under-13 quick-chat metadata.",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "isQuickChat": { "type": "boolean" },
+        "avatarColor": { "type": "string", "maxLength": 24 },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "senderUid", "senderName", "text", "isQuickChat", "deleted", "createdAt"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "Player-submitted report for messages, groups, or players.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["message", "group", "player"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetId", "reporterUid", "reason", "status", "createdAt"]
+    },
+    "GroupDoc": {
+      "title": "GroupDoc",
+      "description": "Alliance / Clan record with tag, emblem, privacy, and leader reference.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "tag": { "type": "string", "minLength": 2, "maxLength": 4, "pattern": "^[A-Z0-9]+$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "privacy": { "type": "string", "enum": ["open", "request", "invite"] },
+        "inviteCode": { "type": "string", "maxLength": 24 },
+        "memberLimit": { "type": "number" },
+        "leaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emblem": { "type": "object" },
+        "level": { "type": "number" },
+        "rankPoints": { "type": "number" },
+        "weeklyGoalProgress": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "name", "tag", "privacy", "memberLimit", "leaderUid", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Group membership subcollection entry enforcing Leader/Officer/Member permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "role": { "type": "string", "enum": ["Leader", "Officer", "Member"] },
+        "characterSnapshot": { "type": "object" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "role", "joinedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User inbox notification entry.",
+      "type": "object",
+      "properties": {
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["friend_request", "group_invite", "watch_request", "event", "reward", "announcement"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 240 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toUid", "kind", "title", "read", "createdAt"]
+    },
+    "SpectateSession": {
+      "title": "SpectateSession",
+      "description": "Lightweight base snapshot and viewer permissions for spectating & shared realms.",
+      "type": "object",
+      "properties": {
+        "worldId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "permission": { "type": "string", "enum": ["private", "friends", "group", "invite"] },
+        "isSharedRealm": { "type": "boolean" },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "snapshot": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["worldId", "ownerUid", "ownerName", "permission", "isSharedRealm", "snapshot", "updatedAt"]
+    },
+    "GameEventDoc": {
+      "title": "GameEventDoc",
+      "description": "Live, scheduled, or past event managed by Admin.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 360 },
+        "status": { "type": "string", "enum": ["live", "upcoming", "past"] },
+        "startAtMs": { "type": "number" },
+        "endAtMs": { "type": "number" },
+        "rewardCrowns": { "type": "number" },
+        "rewardGems": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "title", "status", "startAtMs", "endAtMs", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Append-only immutable audit log of Admin and Owner actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["Owner", "Admin", "Moderator"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "detail": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users_public/{uid}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public profile respecting player privacy toggles"
+    },
+    "/users_private/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Private user account data and moderation metadata"
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username claims"
+    },
+    "/users/{uid}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/UserWorldSave" },
+      "description": "Cloud saved worlds owned by the player"
+    },
+    "/users/{uid}/worlds/{worldId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/UserWorldBackup" },
+      "description": "Rolling last-5 cloud snapshots per saved world"
+    },
+    "/users/{uid}/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/UserCharacter" },
+      "description": "Custom ruler characters saved by the player"
+    },
+    "/users/{uid}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEdge" },
+      "description": "Confirmed friend edges"
+    },
+    "/users/{uid}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedPlayer" },
+      "description": "Blocked user IDs"
+    },
+    "/users/{uid}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Player notification inbox"
+    },
+    "/roles/{uid}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "RBAC role records editable only by Owner or Admin"
+    },
+    "/wallets/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerWallet" },
+      "description": "Virtual currency balances & rank points protected from direct client edits"
+    },
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Validated seasonal leaderboard entries"
+    },
+    "/friend_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request state machine"
+    },
+    "/chat_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time global, group, and friend messages"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Player-submitted moderation reports"
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/GroupDoc" },
+      "description": "Player alliances / groups"
+    },
+    "/groups/{groupId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Members and roles inside a group"
+    },
+    "/spectate_sessions/{worldId}": {
+      "schema": { "$ref": "#/entities/SpectateSession" },
+      "description": "Spectator snapshots and watch request records"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/GameEventDoc" },
+      "description": "Live and scheduled events"
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit trail"
+    }
+  }
+}

@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+:root {
+  --wood-deep: #1e1510;
+  --wood-panel: rgba(33, 23, 17, 0.94);
+  --wood-card: rgba(45, 32, 24, 0.95);
+  --parchment: #f4ebd9;
+  --parchment-muted: #cbb99b;
+  --brass: #d4a145;
+  --brass-bright: #f0c265;
+  --ember: #e06a32;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  touch-action: none;
+}
+
+.font-display {
+  font-family: 'Palatino Linotype', 'Book Antiqua', Georgia, Cambria, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle wood scrollbars for menus on smaller screens */
+.wood-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.wood-scroll::-webkit-scrollbar-track {
+  background: rgba(20, 13, 10, 0.5);
+  border-radius: 3px;
+}
+.wood-scroll::-webkit-scrollbar-thumb {
+  background: rgba(212, 161, 69, 0.45);
+  border-radius: 3px;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 2.4s ease-in-out infinite;
+}
+
+@keyframes ctaShine {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  45%, 100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.animate-cta-shine {
+  animation: ctaShine 3.6s ease-in-out infinite;
+}
+
+/* Easy Mode UI: larger buttons, softer readable typography & clearer icon contrast */
+.easy-mode-ui button {
+  min-height: 2.45rem;
+  font-size: max(0.84rem, 1em);
+}
+
+.easy-mode-ui [data-compact-chip="true"] {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.easy-mode-ui .easy-text-boost {
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+

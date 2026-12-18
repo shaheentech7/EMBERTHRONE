@@ -1,0 +1,638 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isNonEmptyStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function roleDocExists() {
+      return exists(/databases/$(database)/documents/roles/$(request.auth.uid));
+    }
+    function getRoleDoc() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data;
+    }
+    // Bootstrapped Owner requires verified email; never trust client claims or unverified email
+    function isOwner() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'hackershaheen136@gmail.com' ||
+        (roleDocExists() && getRoleDoc().role == 'Owner')
+      );
+    }
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        isOwner() ||
+        (roleDocExists() && getRoleDoc().role == 'Admin')
+      );
+    }
+    function isModerator() {
+      return isVerifiedEmail() && (
+        isAdmin() ||
+        (roleDocExists() && getRoleDoc().role == 'Moderator')
+      );
+    }
+
+    function isBlockedBy(targetUid) {
+      return exists(/databases/$(database)/documents/users/$(targetUid)/blocked/$(request.auth.uid));
+    }
+    function isFriendOf(targetUid) {
+      return exists(/databases/$(database)/documents/users/$(targetUid)/friends/$(request.auth.uid));
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserPublic(d, uid) {
+      return d.keys().hasAll([
+        'uid', 'username', 'usernameLower', 'ageGroup',
+        'profileVisibility', 'friendRequestsMode', 'spectateDefault', 'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'uid', 'username', 'usernameLower', 'bio', 'avatarId', 'rankTitle',
+        'rankPoints', 'empireLevel', 'groupId', 'groupTag', 'ageGroup',
+        'profileVisibility', 'friendRequestsMode', 'spectateDefault',
+        'hideOnlineStatus', 'online', 'favoriteCharacterName', 'recentAchievements', 'updatedAt'
+      ]) &&
+      d.uid == uid &&
+      isNonEmptyStr(d.username, 2, 24) &&
+      d.username.matches('^[a-zA-Z0-9_ \\-]+$') &&
+      isNonEmptyStr(d.usernameLower, 2, 24) &&
+      d.usernameLower.matches('^[a-z0-9_\\-]+$') &&
+      (!('bio' in d) || (d.bio is string && d.bio.size() <= 240)) &&
+      (!('avatarId' in d) || (d.avatarId is string && d.avatarId.size() <= 64)) &&
+      (!('rankTitle' in d) || d.rankTitle in ['Peasant', 'Squire', 'Knight', 'Baron', 'Count', 'Duke', 'Archduke', 'King', 'Emperor']) &&
+      (!('rankPoints' in d) || (d.rankPoints is number && d.rankPoints >= 0 && d.rankPoints <= 1000000)) &&
+      (!('empireLevel' in d) || (d.empireLevel is number && d.empireLevel >= 1 && d.empireLevel <= 10)) &&
+      (!('groupId' in d) || (d.groupId is string && d.groupId.size() <= 128)) &&
+      (!('groupTag' in d) || (d.groupTag is string && d.groupTag.size() <= 6)) &&
+      d.ageGroup in ['under13', '13_17', '18_plus'] &&
+      d.profileVisibility in ['public', 'friends', 'private'] &&
+      d.friendRequestsMode in ['everyone', 'none'] &&
+      d.spectateDefault in ['private', 'friends', 'group', 'invite'] &&
+      (!('hideOnlineStatus' in d) || d.hideOnlineStatus is bool) &&
+      (!('online' in d) || d.online is bool) &&
+      (!('favoriteCharacterName' in d) || (d.favoriteCharacterName is string && d.favoriteCharacterName.size() <= 40)) &&
+      (!('recentAchievements' in d) || (d.recentAchievements is list && d.recentAchievements.size() <= 10)) &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidUserPrivate(d, uid) {
+      return d.keys().hasAll(['uid', 'ageGroup', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly([
+        'uid', 'ageGroup', 'equippedCharacterId', 'activeWorldId',
+        'wishlist', 'notifyEventIds', 'recoveryCodeHash', 'optionalRecoveryEmail',
+        'mutedUntil', 'bannedUntil', 'banReason', 'warningCount', 'createdAt', 'updatedAt'
+      ]) &&
+      d.uid == uid &&
+      d.ageGroup in ['under13', '13_17', '18_plus'] &&
+      (!('equippedCharacterId' in d) || (d.equippedCharacterId is string && d.equippedCharacterId.size() <= 128)) &&
+      (!('activeWorldId' in d) || (d.activeWorldId is string && d.activeWorldId.size() <= 128)) &&
+      (!('wishlist' in d) || (d.wishlist is list && d.wishlist.size() <= 50)) &&
+      (!('notifyEventIds' in d) || (d.notifyEventIds is list && d.notifyEventIds.size() <= 50)) &&
+      (!('recoveryCodeHash' in d) || (d.recoveryCodeHash is string && d.recoveryCodeHash.size() <= 128)) &&
+      (!('optionalRecoveryEmail' in d) || (d.optionalRecoveryEmail is string && d.optionalRecoveryEmail.size() <= 120)) &&
+      (!('mutedUntil' in d) || d.mutedUntil is number) &&
+      (!('bannedUntil' in d) || d.bannedUntil is number) &&
+      (!('banReason' in d) || (d.banReason is string && d.banReason.size() <= 240)) &&
+      (!('warningCount' in d) || (d.warningCount is number && d.warningCount >= 0)) &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidWorldSave(d, uid, worldId) {
+      return d.keys().hasAll([
+        'worldId', 'ownerUid', 'name', 'empireLevel', 'playTimeSeconds',
+        'isCreative', 'permission', 'stateData', 'createdAt', 'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'worldId', 'ownerUid', 'name', 'description', 'seed', 'empireLevel',
+        'playTimeSeconds', 'isCreative', 'permission', 'gameMode',
+        'terrainStyle', 'thumbnail', 'stateData', 'createdAt', 'updatedAt'
+      ]) &&
+      d.worldId == worldId &&
+      d.ownerUid == uid &&
+      isNonEmptyStr(d.name, 1, 48) &&
+      (!('description' in d) || (d.description is string && d.description.size() <= 240)) &&
+      (!('seed' in d) || (d.seed is string && d.seed.size() <= 40)) &&
+      d.empireLevel is number && d.empireLevel >= 1 && d.empireLevel <= 10 &&
+      d.playTimeSeconds is number && d.playTimeSeconds >= 0 &&
+      d.isCreative is bool &&
+      d.permission in ['private', 'friends', 'group', 'invite'] &&
+      (!('gameMode' in d) || d.gameMode in ['campaign', 'sandbox', 'survival', 'shared_realm']) &&
+      (!('terrainStyle' in d) || (d.terrainStyle is string && d.terrainStyle.size() <= 32)) &&
+      (!('thumbnail' in d) || (d.thumbnail is string && d.thumbnail.size() <= 120000)) &&
+      d.stateData is map &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidWorldBackup(d, uid, worldId, backupId) {
+      return d.keys().hasAll([
+        'backupId', 'worldId', 'ownerUid', 'name', 'empireLevel',
+        'playTimeSeconds', 'savedAtMs', 'stateData', 'createdAt'
+      ]) &&
+      d.keys().hasOnly([
+        'backupId', 'worldId', 'ownerUid', 'name', 'empireLevel',
+        'playTimeSeconds', 'savedAtMs', 'stateData', 'createdAt'
+      ]) &&
+      d.backupId == backupId &&
+      d.worldId == worldId &&
+      d.ownerUid == uid &&
+      isNonEmptyStr(d.name, 1, 48) &&
+      d.empireLevel is number && d.empireLevel >= 1 && d.empireLevel <= 10 &&
+      d.playTimeSeconds is number && d.playTimeSeconds >= 0 &&
+      d.savedAtMs is number && d.savedAtMs >= 0 &&
+      d.stateData is map &&
+      d.createdAt == request.time;
+    }
+
+    function isValidCharacter(d, uid, charId) {
+      return d.keys().hasAll(['characterId', 'ownerUid', 'name', 'config', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly(['characterId', 'ownerUid', 'name', 'config', 'createdAt', 'updatedAt']) &&
+      d.characterId == charId &&
+      d.ownerUid == uid &&
+      isNonEmptyStr(d.name, 1, 40) &&
+      d.config is map &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidRoleDoc(d, uid) {
+      return d.keys().hasAll(['uid', 'role', 'grantedByUid', 'updatedAt']) &&
+      d.keys().hasOnly(['uid', 'role', 'grantedByUid', 'updatedAt']) &&
+      d.uid == uid &&
+      d.role in ['Owner', 'Admin', 'Moderator', 'Creative', 'Player'] &&
+      isNonEmptyStr(d.grantedByUid, 1, 128) &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidChatMessage(d) {
+      return d.keys().hasAll(['channel', 'senderUid', 'senderName', 'text', 'isQuickChat', 'deleted', 'createdAt']) &&
+      d.keys().hasOnly(['channel', 'senderUid', 'senderName', 'text', 'isQuickChat', 'avatarColor', 'reactions', 'deleted', 'createdAt']) &&
+      isNonEmptyStr(d.channel, 3, 140) &&
+      isValidId(d.senderUid) &&
+      isNonEmptyStr(d.senderName, 1, 24) &&
+      isNonEmptyStr(d.text, 1, 280) &&
+      d.isQuickChat is bool &&
+      (!('avatarColor' in d) || (d.avatarColor is string && d.avatarColor.size() <= 24)) &&
+      (!('reactions' in d) || (d.reactions is map && d.reactions.size() <= 12)) &&
+      d.deleted is bool;
+    }
+
+    function isValidGroupDoc(d, groupId) {
+      return d.keys().hasAll(['groupId', 'name', 'tag', 'privacy', 'memberLimit', 'leaderUid', 'createdAt', 'updatedAt']) &&
+      d.keys().hasOnly([
+        'groupId', 'name', 'tag', 'description', 'privacy', 'inviteCode',
+        'memberLimit', 'leaderUid', 'emblem', 'level', 'rankPoints',
+        'weeklyGoalProgress', 'createdAt', 'updatedAt'
+      ]) &&
+      d.groupId == groupId &&
+      isNonEmptyStr(d.name, 2, 32) &&
+      isNonEmptyStr(d.tag, 2, 4) &&
+      d.tag.matches('^[A-Z0-9]+$') &&
+      (!('description' in d) || (d.description is string && d.description.size() <= 240)) &&
+      d.privacy in ['open', 'request', 'invite'] &&
+      (!('inviteCode' in d) || (d.inviteCode is string && d.inviteCode.size() <= 24)) &&
+      d.memberLimit is number && d.memberLimit >= 2 && d.memberLimit <= 100 &&
+      isValidId(d.leaderUid) &&
+      (!('emblem' in d) || d.emblem is map) &&
+      (!('level' in d) || (d.level is number && d.level >= 1)) &&
+      (!('rankPoints' in d) || (d.rankPoints is number && d.rankPoints >= 0)) &&
+      (!('weeklyGoalProgress' in d) || (d.weeklyGoalProgress is number && d.weeklyGoalProgress >= 0)) &&
+      d.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['actorUid', 'actorRole', 'action', 'detail', 'createdAt']) &&
+      d.keys().hasOnly(['actorUid', 'actorRole', 'action', 'targetId', 'detail', 'createdAt']) &&
+      d.actorUid == request.auth.uid &&
+      d.actorRole in ['Owner', 'Admin', 'Moderator'] &&
+      isNonEmptyStr(d.action, 1, 80) &&
+      (!('targetId' in d) || (d.targetId is string && d.targetId.size() <= 128)) &&
+      isNonEmptyStr(d.detail, 1, 320) &&
+      d.createdAt == request.time;
+    }
+
+    // ---- Health Check Connection Probe ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Public Profiles (Privacy Enforced + No PII) ----
+    match /users_public/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwnerUid(uid) ||
+        isAdmin() ||
+        (existing().profileVisibility == 'public') ||
+        (isSignedIn() && existing().profileVisibility == 'friends' && isFriendOf(uid))
+      );
+      allow list: if isAdmin() || (resource.data.profileVisibility == 'public');
+      allow create: if isValidId(uid) && isOwnerUid(uid) && isValidUserPublic(incoming(), uid);
+      allow update: if isValidId(uid) && isValidUserPublic(incoming(), uid) && (
+        isAdmin() ||
+        (
+          isOwnerUid(uid) &&
+          incoming().uid == existing().uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'usernameLower', 'bio', 'avatarId', 'empireLevel',
+            'groupId', 'groupTag', 'profileVisibility', 'friendRequestsMode',
+            'spectateDefault', 'hideOnlineStatus', 'online', 'favoriteCharacterName',
+            'recentAchievements', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(uid) && (isOwnerUid(uid) || isAdmin());
+    }
+
+    // ---- Private Account & Moderation Data (Owner/Admin Only) ----
+    match /users_private/{uid} {
+      allow get: if isValidId(uid) && (isOwnerUid(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwnerUid(uid) && isValidUserPrivate(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        !('mutedUntil' in incoming()) &&
+        !('bannedUntil' in incoming()) &&
+        !('warningCount' in incoming());
+      allow update: if isValidId(uid) && isValidUserPrivate(incoming(), uid) && (
+        isAdmin() ||
+        (
+          isOwnerUid(uid) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'equippedCharacterId', 'activeWorldId', 'wishlist', 'notifyEventIds',
+            'recoveryCodeHash', 'optionalRecoveryEmail', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(uid) && (isOwnerUid(uid) || isAdmin());
+    }
+
+    // ---- Unique Usernames ----
+    match /usernames/{usernameLower} {
+      allow get: if isValidId(usernameLower);
+      allow create: if isValidId(usernameLower) && isSignedIn() &&
+        incoming().keys().hasAll(['uid', 'username', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'username', 'createdAt']) &&
+        incoming().uid == request.auth.uid &&
+        isNonEmptyStr(incoming().username, 2, 24) &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(usernameLower) && (
+        (isSignedIn() && existing().uid == request.auth.uid) || isAdmin()
+      );
+    }
+
+    // ---- Player Worlds, Backups, Characters, Friends, Blocked & Notifications ----
+    match /users/{uid}/worlds/{worldId} {
+      allow get: if isValidId(uid) && isValidId(worldId) && (isOwnerUid(uid) || isAdmin());
+      allow list: if isOwnerUid(uid) || isAdmin();
+      allow create: if isValidId(uid) && isValidId(worldId) && isOwnerUid(uid) &&
+        isValidWorldSave(incoming(), uid, worldId) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isValidId(worldId) && isOwnerUid(uid) &&
+        isValidWorldSave(incoming(), uid, worldId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().worldId == existing().worldId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'seed', 'empireLevel', 'playTimeSeconds',
+          'isCreative', 'permission', 'gameMode', 'terrainStyle', 'thumbnail',
+          'stateData', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isValidId(worldId) && (isOwnerUid(uid) || isAdmin());
+
+      match /backups/{backupId} {
+        allow get: if isValidId(uid) && isValidId(worldId) && isValidId(backupId) && (isOwnerUid(uid) || isAdmin());
+        allow list: if isOwnerUid(uid) || isAdmin();
+        allow create: if isValidId(uid) && isValidId(worldId) && isValidId(backupId) && isOwnerUid(uid) &&
+          exists(/databases/$(database)/documents/users/$(uid)/worlds/$(worldId)) &&
+          isValidWorldBackup(incoming(), uid, worldId, backupId);
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(worldId) && isValidId(backupId) && (isOwnerUid(uid) || isAdmin());
+      }
+    }
+
+    match /users/{uid}/characters/{characterId} {
+      allow get: if isValidId(uid) && isValidId(characterId) && (isOwnerUid(uid) || isAdmin());
+      allow list: if isOwnerUid(uid) || isAdmin();
+      allow create: if isValidId(uid) && isValidId(characterId) && isOwnerUid(uid) &&
+        isValidCharacter(incoming(), uid, characterId) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isValidId(characterId) && isOwnerUid(uid) &&
+        isValidCharacter(incoming(), uid, characterId) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().characterId == existing().characterId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(uid) && isValidId(characterId) && (isOwnerUid(uid) || isAdmin());
+    }
+
+    match /users/{uid}/friends/{friendUid} {
+      allow get: if isValidId(uid) && isValidId(friendUid) && (isOwnerUid(uid) || isOwnerUid(friendUid));
+      allow list: if isOwnerUid(uid);
+      allow create, update: if isValidId(uid) && isValidId(friendUid) && (isOwnerUid(uid) || isOwnerUid(friendUid)) &&
+        incoming().keys().hasAll(['friendUid', 'friendName', 'createdAt']) &&
+        incoming().keys().hasOnly(['friendUid', 'friendName', 'createdAt']) &&
+        incoming().friendUid == friendUid &&
+        isNonEmptyStr(incoming().friendName, 1, 24) &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(uid) && isValidId(friendUid) && (isOwnerUid(uid) || isOwnerUid(friendUid));
+    }
+
+    match /users/{uid}/blocked/{blockedUid} {
+      allow get: if isValidId(uid) && isValidId(blockedUid) && isOwnerUid(uid);
+      allow list: if isOwnerUid(uid);
+      allow create, update: if isValidId(uid) && isValidId(blockedUid) && isOwnerUid(uid) &&
+        incoming().keys().hasAll(['blockedUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['blockedUid', 'createdAt']) &&
+        incoming().blockedUid == blockedUid &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(uid) && isValidId(blockedUid) && isOwnerUid(uid);
+    }
+
+    match /users/{uid}/notifications/{notifId} {
+      allow get: if isValidId(uid) && isValidId(notifId) && isOwnerUid(uid);
+      allow list: if isOwnerUid(uid);
+      allow create: if isValidId(uid) && isValidId(notifId) && isSignedIn() && !isBlockedBy(uid) &&
+        incoming().keys().hasAll(['toUid', 'kind', 'title', 'read', 'createdAt']) &&
+        incoming().keys().hasOnly(['toUid', 'kind', 'title', 'body', 'read', 'createdAt']) &&
+        incoming().toUid == uid &&
+        incoming().kind in ['friend_request', 'group_invite', 'watch_request', 'event', 'reward', 'announcement'] &&
+        isNonEmptyStr(incoming().title, 1, 80) &&
+        (!('body' in incoming()) || (incoming().body is string && incoming().body.size() <= 240)) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isValidId(notifId) && isOwnerUid(uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+        incoming().read is bool;
+      allow delete: if isValidId(uid) && isValidId(notifId) && isOwnerUid(uid);
+    }
+
+    // ---- RBAC Roles (Owner Grants Admin; Admin Grants Lower Roles; Players Cannot Self-Escalate) ----
+    match /roles/{uid} {
+      allow get: if isValidId(uid) && (isOwnerUid(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isValidRoleDoc(incoming(), uid) && (
+        (incoming().role == 'Admin' && isOwner()) ||
+        (incoming().role in ['Moderator', 'Creative', 'Player'] && isAdmin())
+      );
+      allow delete: if isValidId(uid) && isOwner();
+    }
+
+    // ---- Anti-Cheat Wallets & Leaderboards (Server/Admin Only Write) ----
+    match /wallets/{uid} {
+      allow get: if isValidId(uid) && (isOwnerUid(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /leaderboards/{entryId} {
+      allow get: if isValidId(entryId) && (existing().isPublic == true || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create, update, delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // ---- Friend Requests ----
+    match /friend_requests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isValidId(reqId) && isSignedIn() &&
+        incoming().keys().hasAll(['fromUid', 'toUid', 'fromName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['fromUid', 'toUid', 'fromName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid != request.auth.uid &&
+        isValidId(incoming().toUid) &&
+        !isBlockedBy(incoming().toUid) &&
+        isNonEmptyStr(incoming().fromName, 1, 24) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reqId) && isSignedIn() &&
+        existing().toUid == request.auth.uid &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reqId) && isSignedIn() && (
+        existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    // ---- Chat Messages (Under-13 Quick-Chat + Author Match + Mod Delete) ----
+    match /chat_messages/{msgId} {
+      allow get: if isValidId(msgId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.deleted == false;
+      allow create: if isValidId(msgId) && isSignedIn() && isValidChatMessage(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().deleted == false &&
+        (
+          !exists(/databases/$(database)/documents/users_private/$(request.auth.uid)) ||
+          get(/databases/$(database)/documents/users_private/$(request.auth.uid)).data.ageGroup != 'under13' ||
+          incoming().isQuickChat == true
+        );
+      allow update: if isValidId(msgId) && isSignedIn() && isValidChatMessage(incoming()) && (
+        (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['deleted']) && incoming().senderUid == existing().senderUid) ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) && incoming().senderUid == existing().senderUid && incoming().text == existing().text)
+      );
+      allow delete: if isValidId(msgId) && isModerator();
+    }
+
+    // ---- Moderation Reports ----
+    match /reports/{reportId} {
+      allow get, list: if isModerator();
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().keys().hasAll(['targetType', 'targetId', 'reporterUid', 'reason', 'status', 'createdAt']) &&
+        incoming().keys().hasOnly(['targetType', 'targetId', 'reporterUid', 'reason', 'status', 'createdAt']) &&
+        incoming().targetType in ['message', 'group', 'player'] &&
+        isValidId(incoming().targetId) &&
+        incoming().reporterUid == request.auth.uid &&
+        isNonEmptyStr(incoming().reason, 3, 240) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(reportId) && isModerator() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        incoming().status in ['open', 'resolved'];
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ---- Groups & Members ----
+    match /groups/{groupId} {
+      allow get: if isValidId(groupId) && isSignedIn();
+      allow list: if isSignedIn() && (resource.data.privacy in ['open', 'request'] || isAdmin());
+      allow create: if isValidId(groupId) && isSignedIn() && isValidGroupDoc(incoming(), groupId) &&
+        incoming().leaderUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(groupId) && isSignedIn() && isValidGroupDoc(incoming(), groupId) && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ['Leader', 'Officer'] &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'privacy', 'memberLimit', 'emblem', 'weeklyGoalProgress', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(groupId) && (isAdmin() || (isSignedIn() && existing().leaderUid == request.auth.uid));
+
+      match /members/{uid} {
+        allow get, list: if isSignedIn();
+        allow create: if isValidId(groupId) && isValidId(uid) && isSignedIn() && (
+          isOwnerUid(uid) ||
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ['Leader', 'Officer'])
+        );
+        allow update: if isValidId(groupId) && isValidId(uid) && isSignedIn() && (
+          isOwnerUid(uid) ||
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'Leader')
+        );
+        allow delete: if isValidId(groupId) && isValidId(uid) && isSignedIn() && (
+          isOwnerUid(uid) ||
+          isAdmin() ||
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ['Leader', 'Officer'])
+        );
+      }
+
+      match /requests/{uid} {
+        allow get: if isValidId(groupId) && isValidId(uid) && (isOwnerUid(uid) || isSignedIn());
+        allow list: if isSignedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+        allow create: if isValidId(groupId) && isValidId(uid) && isOwnerUid(uid);
+        allow delete: if isValidId(groupId) && isValidId(uid) && isSignedIn() && (
+          isOwnerUid(uid) ||
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ['Leader', 'Officer'])
+        );
+      }
+    }
+
+    function spectateExists(worldId) {
+      return exists(/databases/$(database)/documents/spectate_sessions/$(worldId));
+    }
+    function spectateOwner(worldId) {
+      return spectateExists(worldId) &&
+        get(/databases/$(database)/documents/spectate_sessions/$(worldId)).data.ownerUid == request.auth.uid;
+    }
+
+    // ---- Spectate & Shared Realm Sessions (Lightweight Snapshot Mirror + Approval Gate) ----
+    match /spectate_sessions/{worldId} {
+      allow get: if isValidId(worldId) && isSignedIn() && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        !isBlockedBy(existing().ownerUid) && (
+          existing().permission == 'invite' ||
+          (existing().permission == 'friends' && isFriendOf(existing().ownerUid)) ||
+          exists(/databases/$(database)/documents/spectate_sessions/$(worldId)/viewers/$(request.auth.uid))
+        )
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.isSharedRealm == true);
+      allow create: if isValidId(worldId) && isSignedIn() &&
+        incoming().worldId == worldId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().permission in ['private', 'friends', 'group', 'invite'] &&
+        incoming().snapshot is map &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(worldId) && isSignedIn() &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().worldId == worldId &&
+        incoming().permission in ['private', 'friends', 'group', 'invite'] &&
+        incoming().snapshot is map &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(worldId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /requests/{requesterUid} {
+        allow get: if isValidId(worldId) && isValidId(requesterUid) && isSignedIn() && (
+          spectateOwner(worldId) ||
+          isOwnerUid(requesterUid)
+        );
+        allow list: if isValidId(worldId) && isSignedIn() && (
+          spectateOwner(worldId) ||
+          resource.data.uid == request.auth.uid
+        );
+        allow create: if isValidId(worldId) && isValidId(requesterUid) && isOwnerUid(requesterUid) &&
+          spectateExists(worldId) &&
+          !isBlockedBy(get(/databases/$(database)/documents/spectate_sessions/$(worldId)).data.ownerUid);
+        allow update, delete: if isValidId(worldId) && isValidId(requesterUid) && isSignedIn() && (
+          isOwnerUid(requesterUid) ||
+          spectateOwner(worldId)
+        );
+      }
+
+      match /viewers/{viewerUid} {
+        allow get: if isValidId(worldId) && isValidId(viewerUid) && isSignedIn() && (
+          spectateOwner(worldId) ||
+          isOwnerUid(viewerUid) ||
+          isAdmin()
+        );
+        allow list: if isValidId(worldId) && isSignedIn() && (
+          spectateOwner(worldId) ||
+          resource.data.uid == request.auth.uid ||
+          isAdmin()
+        );
+        allow create, update, delete: if isValidId(worldId) && isValidId(viewerUid) && isSignedIn() && (
+          spectateOwner(worldId) ||
+          isOwnerUid(viewerUid) ||
+          isAdmin()
+        );
+      }
+    }
+
+    // ---- Events, Store Catalog, Announcements, Config (Public Read, Admin Write) ----
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if resource.data.status in ['live', 'upcoming', 'past'] || isAdmin();
+      allow create, update, delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /store_items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.active == true || isAdmin();
+      allow create, update, delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /announcements/{annId} {
+      allow get: if isValidId(annId);
+      allow list: if resource.data.active == true || isAdmin();
+      allow create, update, delete: if isValidId(annId) && isAdmin();
+    }
+
+    match /admin_config/{configId} {
+      allow get: if isValidId(configId) && (configId in ['system', 'balance'] || isAdmin());
+      allow create, update, delete: if isValidId(configId) && isAdmin();
+    }
+
+    // ---- Secret Access Codes (Hashed Only, Never Readable or Listable by Players) ----
+    match /access_codes/{codeHash} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    // ---- Immutable Admin Audit Logs ----
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isModerator() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
